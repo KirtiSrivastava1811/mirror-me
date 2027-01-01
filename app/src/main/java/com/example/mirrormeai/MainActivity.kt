@@ -9,7 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
+ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Canvas
@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Wardrobe
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
@@ -79,7 +80,6 @@ private val Line = Color(0xFFE5DED2)
 private data class QuickAction(val label: String, val icon: ImageVector, val route: String)
 
 private object Routes {
-    const val splash = "splash"
     const val onboarding = "onboarding"
     const val login = "login"
     const val register = "register"
@@ -101,6 +101,7 @@ private object Routes {
 class MainActivity : ComponentActivity() {
     private val viewModel: MirrorMeViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { MirrorMeAITheme { MirrorMeApp(viewModel) } }
@@ -113,52 +114,43 @@ private fun MirrorMeApp(viewModel: MirrorMeViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val route = navController.currentBackStackEntryAsState().value?.destination?.route
     val primary = setOf(Routes.home, Routes.trial, Routes.stylist, Routes.wardrobe, Routes.profile)
+    val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+    val navigate: (String) -> Unit = { destination ->
+        navController.navigate(destination) {
+            popUpTo(Routes.home) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     Scaffold(
         containerColor = WarmIvory,
         bottomBar = {
-            if (route in primary) {
-                MirrorMeBottomBar(route ?: Routes.home) { destination ->
-                    navController.navigate(destination) {
-                        popUpTo(Routes.home) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
-            }
+            if (!isWideScreen && route in primary) MirrorMeBottomBar(route ?: Routes.home, navigate)
         }
     ) { padding ->
-        NavHost(navController, Routes.splash, Modifier.padding(padding)) {
-            composable(Routes.splash) { Splash { navController.navigate(Routes.onboarding) { popUpTo(Routes.splash) { inclusive = true } } } }
-            composable(Routes.onboarding) { Onboarding { navController.navigate(Routes.login) { popUpTo(Routes.onboarding) { inclusive = true } } } }
-            composable(Routes.login) { Auth(false, { navController.navigate(Routes.home) { popUpTo(Routes.login) { inclusive = true } } }, { navController.navigate(Routes.register) }) }
-            composable(Routes.register) { Auth(true, { navController.navigate(Routes.home) { popUpTo(Routes.register) { inclusive = true } } }, { navController.popBackStack() }) }
-            composable(Routes.home) { Home(state) { navController.navigate(it) } }
-            composable(Routes.twin) { Twin(state, viewModel, navController) }
-            composable(Routes.trial) { TrialRoom(state, viewModel, navController) }
-            composable(Routes.eyewear) { Eyewear(navController) }
-            composable(Routes.stylist) { Stylist(state, viewModel) }
-            composable(Routes.wardrobe) { Wardrobe(state, viewModel, navController) }
-            composable(Routes.compare) { Compare(navController) }
-            composable(Routes.shopping) { Shopping(state, viewModel, navController) }
-            composable(Routes.friends) { Friends(navController) }
-            composable(Routes.profile) { Profile(navController, viewModel) }
-            composable(Routes.settings) { Simple("Settings", navController, listOf("Language: English", "Notifications: On", "Approximate fit disclaimer: On")) }
-            composable(Routes.privacy) { Privacy(navController, viewModel) }
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (isWideScreen && route in primary) MirrorMeNavigationRail(route ?: Routes.home, navigate)
+            NavHost(navController, Routes.onboarding, Modifier.weight(1f)) {
+                composable(Routes.onboarding) { Onboarding { navController.navigate(Routes.login) { popUpTo(Routes.onboarding) { inclusive = true } } } }
+                composable(Routes.login) { Auth(false, { navController.navigate(Routes.home) { popUpTo(Routes.login) { inclusive = true } } }, { navController.navigate(Routes.register) }) }
+                composable(Routes.register) { Auth(true, { navController.navigate(Routes.home) { popUpTo(Routes.register) { inclusive = true } } }, { navController.popBackStack() }) }
+                composable(Routes.home) { Home(state) { navController.navigate(it) } }
+                composable(Routes.twin) { Twin(state, viewModel, navController) }
+                composable(Routes.trial) { TrialRoom(state, viewModel, navController) }
+                composable(Routes.eyewear) { Eyewear(navController) }
+                composable(Routes.stylist) { Stylist(state, viewModel) }
+                composable(Routes.wardrobe) { Wardrobe(state, viewModel, navController) }
+                composable(Routes.compare) { Compare(navController) }
+                composable(Routes.shopping) { Shopping(state, viewModel, navController) }
+                composable(Routes.friends) { Friends(navController) }
+                composable(Routes.profile) { Profile(navController, viewModel) }
+                composable(Routes.settings) { Simple("Settings", navController, listOf("Language: English", "Notifications: On", "Approximate fit disclaimer: On")) }
+                composable(Routes.privacy) { Privacy(navController, viewModel) }
+            }
         }
     }
 }
 
-@Composable private fun Splash(onComplete: () -> Unit) {
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); onComplete() }
-    Surface(Modifier.fillMaxSize(), color = LuxuryBlack) {
-        Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text("MIRRORME", color = ChampagneGold, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-            Text("AI", color = PureWhite, fontSize = 13.sp, letterSpacing = 4.sp)
-            Spacer(Modifier.height(18.dp))
-            Text("Your face. Your twin. Your style.", color = PureWhite.copy(.7f), fontSize = 14.sp)
-        }
-    }
-}
 
 @Composable private fun Onboarding(onComplete: () -> Unit) {
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -663,6 +655,40 @@ private fun MirrorMeApp(viewModel: MirrorMeViewModel) {
 
 @Composable private fun BottomBar(current: String, navigate: (String) -> Unit) {
     MirrorMeBottomBar(current, navigate)
+}
+
+@Composable
+private fun MirrorMeNavigationRail(current: String, navigate: (String) -> Unit) {
+    val destinations = listOf<Triple<String, String, ImageVector>>(
+        Triple("Home", Routes.home, Icons.Filled.Home),
+        Triple("Try-On", Routes.trial, Icons.Filled.ShoppingBag),
+        Triple("Stylist", Routes.stylist, Icons.Filled.AutoAwesome),
+        Triple("Wardrobe", Routes.wardrobe, Icons.Filled.Inventory2),
+        Triple("Profile", Routes.profile, Icons.Filled.Person)
+    )
+    NavigationRail(
+        containerColor = LuxuryBlack,
+        contentColor = PureWhite,
+        modifier = Modifier.navigationBarsPadding()
+    ) {
+        Spacer(Modifier.height(18.dp))
+        destinations.forEach { destination ->
+            NavigationRailItem(
+                selected = current == destination.second,
+                onClick = { navigate(destination.second) },
+                icon = { Icon(destination.third, destination.first) },
+                label = { Text(destination.first, fontSize = 11.sp) },
+                alwaysShowLabel = true,
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = LuxuryBlack,
+                    selectedTextColor = ChampagneGold,
+                    indicatorColor = ChampagneGold,
+                    unselectedIconColor = PureWhite.copy(.65f),
+                    unselectedTextColor = PureWhite.copy(.65f)
+                )
+            )
+        }
+    }
 }
 
 @Composable private fun MirrorMeBottomBar(current: String, navigate: (String) -> Unit) {
